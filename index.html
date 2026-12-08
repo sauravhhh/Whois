@@ -65,7 +65,6 @@
 </div>
 
 <script>
-const API = 'https://corsproxy.io/?url=' + encodeURIComponent('https://api.who.is/v1');
 const $ = id => document.getElementById(id);
 let tab = 'whois';
 
@@ -107,7 +106,8 @@ function errMsg(code){
 async function call(path){
   const k = key();
   if(!k) throw {code:'no_key'};
-  const r = await fetch(API + path, {headers:{'Authorization':'Bearer '+k}});
+  const target = 'https://api.who.is/v1' + path;
+  const r = await fetch('https://corsproxy.io/?url=' + encodeURIComponent(target), {headers:{'Authorization':'Bearer '+k}});
   const j = await r.json().catch(()=>({}));
   if(!r.ok) throw {code:j.error || j.code || ('http_'+r.status)};
   return j;
