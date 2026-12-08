@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whois — Domain Lookup</title>
+<meta name="description" content="Look up any domain's WHOIS, DNS and history.">
+<style>
+  :root{
+    --bg:#ffffff; --ink:#111111; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#111111; --soft:#f9fafb; --danger:#b91c1c; --ok:#15803d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:640px;margin:0 auto;padding:64px 24px 80px}
+  h1{font-size:32px;font-weight:700;letter-spacing:-0.02em}
+  .tag{color:var(--muted);margin-top:4px;font-size:15px}
+  .search{display:flex;gap:8px;margin-top:28px}
+  .search input{flex:1;padding:12px 14px;font-size:16px;border:1px solid var(--line);border-radius:10px;outline:none;font-family:inherit}
+  .search input:focus{border-color:var(--ink)}
+  .search button{padding:12px 20px;font-size:15px;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:10px;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .search button:disabled{opacity:.5;cursor:default}
+  .keyrow{display:flex;gap:8px;margin-top:12px;align-items:center}
+  .keyrow input{flex:1;padding:9px 12px;font-size:13px;border:1px solid var(--line);border-radius:8px;outline:none;font-family:ui-monospace,Menlo,monospace}
+  .keyrow button{padding:9px 14px;font-size:13px;font-weight:600;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:8px;cursor:pointer;font-family:inherit}
+  .keyrow .hint{font-size:12px;color:var(--muted)}
+  .keyrow .saved{font-size:12px;color:var(--ok);display:none}
+  .tabs{display:flex;gap:4px;margin-top:28px;border-bottom:1px solid var(--line)}
+  .tabs button{padding:9px 14px;font-size:14px;font-weight:600;background:none;border:0;border-bottom:2px solid transparent;cursor:pointer;color:var(--muted);font-family:inherit}
+  .tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+  .status{margin-top:20px;font-size:14px;color:var(--muted)}
+  .status.err{color:var(--danger)}
+  .card{margin-top:16px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .row{display:flex;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:14px}
+  .row:last-child{border-bottom:0}
+  .row:nth-child(odd){background:var(--soft)}
+  .k{width:150px;flex:none;color:var(--muted)}
+  .v{flex:1;word-break:break-word}
+  .v.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  .pill{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;margin:0 4px 4px 0}
+  .foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+  @media(max-width:560px){.wrap{padding-top:40px}.k{width:110px}.search{flex-direction:column}.search button{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Whois</h1>
+  <p class="tag">Domain lookup — WHOIS, DNS &amp; history.</p>
+
+  <div class="search">
+    <input id="domain" type="text" placeholder="example.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="go">Look up</button>
+  </div>
+
+  <div class="keyrow">
+    <input id="apikey" type="password" placeholder="who.is API key (wis_live_…)" autocomplete="off" spellcheck="false">
+    <button id="savekey">Save key</button>
+    <span class="saved" id="keysaved">Saved on this device</span>
+  </div>
+  <div class="keyrow"><span class="hint">Your key is stored only in this browser (localStorage). It is never sent anywhere except to api.who.is. Each lookup costs 1 credit.</span></div>
+
+  <div class="tabs">
+    <button data-tab="whois" class="on">WHOIS</button>
+    <button data-tab="dns">DNS</button>
+    <button data-tab="history">History</button>
+  </div>
+
+  <div class="status" id="status">Enter a domain to look it up.</div>
+  <div id="out"></div>
+
+  <div class="foot">Data: who.is API · 2026 © saurabh</div>
+</div>
+
+<script>
+const API = 'https://api.who.is/v1';
+const $ = id => document.getElementById(id);
+let tab = 'whois';
+
+function key(){ return (localStorage.getItem('whois_api_key')||'').trim(); }
+function setKey(v){ localStorage.setItem('whois_api_key', v.trim()); }
+function showSaved(){ $('keysaved').style.display = key() ? 'inline' : 'none'; }
+
+function cleanDomain(d){
+  d = (d||'').trim().toLowerCase();
+  d = d.replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0].split('?')[0].split('#')[0];
+  return d;
+}
+function fmtDate(s){
+  if(!s) return '—';
+  const d = new Date(s);
+  if(isNaN(d)) return s;
+  return d.toISOString().slice(0,10);
+}
+function esc(s){
+  return String(s==null?'—':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function row(k, v, mono){
+  return '<div class="row"><div class="k">'+esc(k)+'</div><div class="v'+(mono?' mono':'')+'">'+v+'</div></div>';
+}
+function errMsg(code){
+  const m = {
+    invalid_domain:'That does not look like a valid domain.',
+    unauthorized:'API key is missing or invalid. Check the key and save it again.',
+    domain_not_available:'This domain is not registered.',
+    not_found:'No record found for this domain.',
+    rate_limited:'Too many requests — wait a moment and try again.',
+    quota_exceeded:'Credit quota exceeded. Check your who.is plan.',
+    plan_required:'This needs a paid who.is plan.',
+    upstream_unavailable:'who.is could not reach the upstream source. Try again.',
+    service_unavailable:'who.is is temporarily unavailable. Try again.'
+  };
+  return m[code] || ('Lookup failed ('+esc(code||'error')+').');
+}
+
+async function call(path){
+  const k = key();
+  if(!k) throw {code:'no_key'};
+  const r = await fetch(API + path, {headers:{'Authorization':'Bearer '+k}});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw {code:j.error || j.code || ('http_'+r.status)};
+  return j;
+}
+
+function renderWhois(j){
+  const ev = {};
+  (j.events||[]).forEach(e=>{ ev[e.event_action]=e.event_date; });
+  const c = j.contacts||{};
+  const reg = c.registrant||{};
+  let h = '<div class="card">';
+  h += row('Domain', esc(j.domain), true);
+  h += row('Registrar', esc(j.registrar));
+  h += row('Registered', esc(fmtDate(ev.registration)));
+  h += row('Last updated', esc(fmtDate(ev.last_updated || ev.update)));
+  h += row('Expires', esc(fmtDate(ev.expiration)));
+  h += row('Nameservers', (j.nameservers||[]).map(n=>esc(n.ldh_name)).join('<br>') || '—', true);
+  h += row('Status', (j.statuses||[]).map(s=>'<span class="pill">'+esc(s)+'</span>').join('') || '—');
+  if(j.whois_server) h += row('WHOIS server', esc(j.whois_server), true);
+  if(reg.organization || reg.country || reg.email){
+    h += row('Registrant', esc([reg.organization, reg.state_province, reg.country].filter(Boolean).join(', ') || '—'));
+    if(reg.email) h += row('Registrant email', esc(reg.email), true);
+  }
+  if(j.snapshot_time) h += row('Snapshot', esc(fmtDate(j.snapshot_time)));
+  h += '</div>';
+  return h;
+}
+function renderDns(j){
+  let h = '';
+  (j.hostnames||[]).forEach(host=>{
+    h += '<div class="card">';
+    h += row('Hostname', esc(host.hostname), true);
+    if(host.provider_name) h += row('Hosting', esc(host.provider_name) + (host.hosting_class ? ' ('+esc(host.hosting_class)+')' : ''));
+    const recs = host.records||{};
+    Object.keys(recs).forEach(t=>{
+      h += row(t, recs[t].map(v=>esc(v)).join('<br>'), true);
+    });
+    h += row('First seen', esc(fmtDate(host.first_seen)));
+    h += row('Last seen', esc(fmtDate(host.last_seen)));
+    h += '</div>';
+  });
+  return h || '<div class="status">No DNS records found.</div>';
+}
+function renderHistory(j){
+  let h = '<div class="card">';
+  h += row('Domain', esc(j.domain), true);
+  h += row('Snapshots', esc(j.snapshot_count));
+  h += row('WHOIS snapshots', esc(j.whois_snapshot_count));
+  h += row('RDAP snapshots', esc(j.rdap_snapshot_count));
+  h += row('Changes', esc(j.change_count));
+  h += row('Registrars', esc(j.registrar_count));
+  h += row('First seen', esc(fmtDate(j.first_seen)));
+  h += row('Last seen', esc(fmtDate(j.last_seen)));
+  h += '</div>';
+  return h;
+}
+
+async function lookup(){
+  const d = cleanDomain($('domain').value);
+  if(!d){ $('status').textContent = 'Enter a domain first.'; $('status').className='status err'; return; }
+  $('domain').value = d;
+  if(!key()){ $('status').textContent = 'Add your who.is API key above, then look up.'; $('status').className='status err'; $('apikey').focus(); return; }
+  $('go').disabled = true;
+  $('status').textContent = 'Looking up '+d+'…';
+  $('status').className='status';
+  $('out').innerHTML = '';
+  try{
+    let j, html;
+    if(tab==='whois'){ j = await call('/whois/'+encodeURIComponent(d)); html = renderWhois(j); }
+    else if(tab==='dns'){ j = await call('/dns/'+encodeURIComponent(d)); html = renderDns(j); }
+    else { j = await call('/domains/'+encodeURIComponent(d)+'/history'); html = renderHistory(j); }
+    $('out').innerHTML = html;
+    $('status').textContent = d+' — 1 credit used.';
+  }catch(e){
+    if(e.code==='no_key'){ $('status').textContent = 'Add your who.is API key above, then look up.'; }
+    else { $('status').textContent = errMsg(e.code); }
+    $('status').className='status err';
+  }finally{ $('go').disabled = false; }
+}
+
+$('go').addEventListener('click', lookup);
+$('domain').addEventListener('keydown', e=>{ if(e.key==='Enter') lookup(); });
+$('savekey').addEventListener('click', ()=>{
+  const v = $('apikey').value.trim();
+  if(!v){ $('status').textContent='Paste your who.is API key first.'; $('status').className='status err'; return; }
+  setKey(v); showSaved();
+  $('status').textContent='Key saved on this device. Now enter a domain.';
+  $('status').className='status';
+});
+document.querySelectorAll('.tabs button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); tab = b.dataset.tab;
+    if($('domain').value.trim()) lookup();
+  });
+});
+// restore saved key (masked)
+if(key()){ $('apikey').value = key(); showSaved(); }
+</script>
+</body>
+</html>
