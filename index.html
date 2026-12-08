@@ -52,13 +52,6 @@
     <button id="go">Look up</button>
   </div>
 
-  <div class="keyrow">
-    <input id="apikey" type="password" placeholder="who.is API key (wis_live_…)" autocomplete="off" spellcheck="false">
-    <button id="savekey">Save key</button>
-    <span class="saved" id="keysaved">Saved on this device</span>
-  </div>
-  <div class="keyrow"><span class="hint">Your key is stored only in this browser (localStorage). It is never sent anywhere except to api.who.is. Each lookup costs 1 credit.</span></div>
-
   <div class="tabs">
     <button data-tab="whois" class="on">WHOIS</button>
     <button data-tab="dns">DNS</button>
@@ -76,9 +69,8 @@ const API = 'https://api.who.is/v1';
 const $ = id => document.getElementById(id);
 let tab = 'whois';
 
-function key(){ return (localStorage.getItem('whois_api_key')||'').trim(); }
-function setKey(v){ localStorage.setItem('whois_api_key', v.trim()); }
-function showSaved(){ $('keysaved').style.display = key() ? 'inline' : 'none'; }
+const API_KEY = 'wis_live_P5G5PDH86aveZYx872jI4qPBgDEtvrHVdDSbvjrC';
+function key(){ return API_KEY; }
 
 function cleanDomain(d){
   d = (d||'').trim().toLowerCase();
@@ -177,7 +169,6 @@ async function lookup(){
   const d = cleanDomain($('domain').value);
   if(!d){ $('status').textContent = 'Enter a domain first.'; $('status').className='status err'; return; }
   $('domain').value = d;
-  if(!key()){ $('status').textContent = 'Add your who.is API key above, then look up.'; $('status').className='status err'; $('apikey').focus(); return; }
   $('go').disabled = true;
   $('status').textContent = 'Looking up '+d+'…';
   $('status').className='status';
@@ -198,13 +189,6 @@ async function lookup(){
 
 $('go').addEventListener('click', lookup);
 $('domain').addEventListener('keydown', e=>{ if(e.key==='Enter') lookup(); });
-$('savekey').addEventListener('click', ()=>{
-  const v = $('apikey').value.trim();
-  if(!v){ $('status').textContent='Paste your who.is API key first.'; $('status').className='status err'; return; }
-  setKey(v); showSaved();
-  $('status').textContent='Key saved on this device. Now enter a domain.';
-  $('status').className='status';
-});
 document.querySelectorAll('.tabs button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));
@@ -212,8 +196,6 @@ document.querySelectorAll('.tabs button').forEach(b=>{
     if($('domain').value.trim()) lookup();
   });
 });
-// restore saved key (masked)
-if(key()){ $('apikey').value = key(); showSaved(); }
 </script>
 </body>
 </html>
